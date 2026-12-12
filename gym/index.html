@@ -107,6 +107,23 @@
       font-weight: 650;
       font-size: 16px;
     }
+    .session-title {
+      flex: 1 1 auto;
+      min-width: 0;
+      min-height: 44px;
+      display: flex;
+      align-items: center;
+      background: var(--input);
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      padding: 6px 10px;
+      color: var(--text);
+      font-weight: 650;
+      font-size: 16px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
     .warn {
       background: #3a2a12;
       border: 1px solid #c9a15b;
@@ -740,6 +757,36 @@
     .hist-ex-note { color: var(--muted); font-size: 0.82rem; margin-top: 2px; }
     .hist-empty { color: var(--muted); font-size: 0.9rem; }
     .hist-undated { margin-top: 4px; }
+    /* History compare (v6 preview) */
+    .hist-cmp-ex { padding: 14px 0 12px; }
+    .hist-wo-title + .hist-cmp-ex { padding-top: 8px; }
+    .hist-cmp-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; margin-top: 6px; scrollbar-width: thin; }
+    .hist-cmp {
+      display: grid;
+      column-gap: 14px;
+      row-gap: 1px;
+      width: max-content;
+      min-width: 100%;
+      font-size: 0.86rem;
+      line-height: 1.5;
+      font-variant-numeric: tabular-nums;
+    }
+    .hist-cmp > div { white-space: nowrap; }
+    .hist-cmp-lbl {
+      position: sticky; left: 0; z-index: 1;
+      background: var(--card);
+      color: var(--muted); font-weight: 650;
+      padding-right: 12px;
+      box-shadow: 2px 0 0 var(--card);
+    }
+    .hist-cmp-date { color: var(--muted); font-size: 0.74rem; font-weight: 700; letter-spacing: .02em; padding-bottom: 2px; }
+    .hist-cmp-date.is-current { color: var(--accent); }
+    .hist-cmp-val { color: var(--text); }
+    .hist-cmp-val:not(.is-current) { color: #c4c8d0; }
+    .hist-cmp-val.is-blank { color: var(--muted); }
+    .hist-cmp.is-cardio .hist-cmp-val { white-space: normal; max-width: 170px; }
+    .hist-cmp-note { white-space: normal !important; max-width: 84px; color: var(--muted); font-size: 0.78rem; line-height: 1.3; }
+    .hist-cmp.is-cardio .hist-cmp-note { max-width: 170px; }
 
     /* preview-4: smart Home suggestion glow */
     .home-suggest {
@@ -767,6 +814,63 @@
       padding: 2px 7px;
       border-radius: 999px;
     }
+
+    /* v6: exercise picker (placeholder tiles) */
+    .ex-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 8px;
+      margin: 0 0 6px;
+    }
+    .ex-tile {
+      position: relative;
+      aspect-ratio: 1 / 1;
+      padding: 6px;
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      background: linear-gradient(150deg, #23262e 0%, #171a20 100%);
+      color: #fff;
+      cursor: pointer;
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+      overflow: hidden;
+    }
+    .ex-tile .ex-tile-label {
+      width: 100%;
+      text-align: center;
+      font-weight: 800;
+      font-size: 0.78rem;
+      line-height: 1.15;
+      color: #fff;
+      text-shadow: 0 1px 3px rgba(0,0,0,0.9);
+      display: -webkit-box;
+      -webkit-line-clamp: 5;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+      overflow-wrap: anywhere;
+    }
+    .ex-tile:active { transform: scale(0.97); }
+    .ex-tile.is-added { border-color: var(--accent); box-shadow: 0 0 6px rgba(126, 224, 168, 0.5); }
+    .ex-tile .ex-tile-badge {
+      position: absolute;
+      top: 6px;
+      right: 6px;
+      background: var(--accent);
+      color: #102016;
+      font-size: 0.62rem;
+      font-weight: 800;
+      border-radius: 999px;
+      padding: 1px 6px;
+    }
+    .ex-tile.add-new {
+      background: transparent;
+      border: 1px dashed var(--muted);
+      align-items: center;
+      color: var(--muted);
+    }
+    .ex-tile.add-new .ex-tile-label { color: var(--muted); text-shadow: none; }
+    .picker-empty { color: var(--muted); font-size: 0.85rem; margin: 6px 0 12px; }
   </style>
 </head>
 <body>
@@ -779,7 +883,7 @@
     <h1 id="pageTitle">Gym log</h1>
     <div class="subrow" id="logControls">
       <input type="date" id="sessionDate" aria-label="Session date">
-      <select id="groupChips" class="session-select" aria-label="Workout preset or muscle group"></select>
+      <div id="sessionTitle" class="session-title" aria-label="Areas in this workout"></div>
       <span class="saved" id="savedMark">Saved</span>
     </div>
   </header>
@@ -897,15 +1001,15 @@
     { name: "Cardio", groups: ["Cardio"] }
   ];
   const DEFAULT_EXERCISES = {
-    Back: ["Lat pulldown", "Seated pulleys", "Bench lat fly raises", "Machine row"],
-    Biceps: ["Concentration bicep curl", "Leaned-back hammer curls", "Rope bicep hammer curls", "Seated hammer curls", "Wrist twist + hammer curl", "Reverse cable bicep curls with forearm rotations"],
-    Chest: ["Dumbbell chest press", "Bench flies", "Machine flies", "High incline DB chest press"],
-    Triceps: ["Rope pulldown", "Tricep pushdown", "Cross tricep rope pull", "Triceps extension", "Cable crossover tricep extension"],
-    Shoulders: ["Dumbbell shoulder press", "Shoulder side/front raises", "Shoulder shrugs", "DB Y raise"],
-    Legs: ["Stair stepper", "Squat", "Seated leg curl", "Seated leg extension", "Romanian deadlift"],
-    Core: [],
+    Back: ["Lat pulldown", "Seated cable row", "Bench lat fly raises"],
+    Biceps: ["Concentration bicep curl", "Leaned-back hammer curls", "Rope bicep hammer curls", "Seated hammer curls", "Wrist twist + hammer curl", "Reverse cable bicep curls with forearm rotations", "Bar twist reverse curls", "Preacher curl", "EZ-bar curl", "Incline dumbbell curl"],
+    Chest: ["Dumbbell chest press", "Bench flies", "Machine flies", "High incline DB chest press", "Machine chest press", "Cable fly", "Push-ups"],
+    Triceps: ["Rope pulldown", "Tricep pushdown", "Cross tricep rope pull", "Triceps extension", "Overhead cable triceps extension", "Triceps kickback", "Bench dip"],
+    Shoulders: ["Dumbbell shoulder press", "Shoulder side/front raises", "Shoulder shrugs", "DB Y raise", "Machine shoulder press", "Rear delt fly", "Cable lateral raise"],
+    Legs: ["Stair stepper", "Squat", "Seated leg curl", "Seated leg extension", "Romanian deadlift", "Leg press", "Lying leg curl", "Seated calf raise"],
+    Core: ["Plank", "Side plank", "Dead bug", "Bird dog", "Pallof press", "Cable crunch", "Hanging knee raise"],
     "Pelvic floor": ["Kegel slow holds", "Kegel quick flicks"],
-    Cardio: ["Treadmill walk", "Treadmill run", "Stair stepper", "Rower", "Exercise bike", "Skipping"]
+    Cardio: ["Treadmill walk", "Treadmill run", "Stair stepper", "Rowing machine", "Exercise bike", "Skipping", "Cross trainer", "Swimming", "Incline treadmill walk", "Treadmill 45/15 HIIT"]
   };
 
   const set = (label, kg, reps, minutes, rir) => {
@@ -930,7 +1034,9 @@
     const name = String((ex ? ex.name : exOrName) || "").trim().toLowerCase();
     const group = groupOpt != null ? groupOpt : (ex ? ex.group : "");
     if (group === "Cardio") return true;
+    if (group === "Legs" && name === "stair stepper") return false;
     if (CARDIO_EXERCISE_NAMES.indexOf(name) >= 0) return true;
+    if (typeof PICKER_GROUP_OF !== "undefined" && PICKER_GROUP_OF[name] === "Cardio") return true;
     return /treadmill/.test(name);
   }
 
@@ -1695,17 +1801,19 @@
     return exercises;
   }
 
+  // v6: with no session name the draft starts EMPTY; exercises are added one by one
+  // from the exercise tiles. A session name (old dropdown/preset path) still loads its template.
   function createDraft(date, sessionName) {
     const id = newWorkoutId();
-    const name = sessionName || "Back & Biceps";
+    const empty = !sessionName;
     const workout = {
       workout_id: id,
       finished_at: "",
       finished: false,
       date: date || todayISO(),
-      session: name,
-      presetsUsed: [name],
-      exercises: templateExercises(name)
+      session: empty ? "" : sessionName,
+      presetsUsed: empty ? [] : [sessionName],
+      exercises: empty ? [] : templateExercises(sessionName)
     };
     state.workouts[id] = workout;
     state.currentId = id;
@@ -1720,7 +1828,7 @@
   function currentWorkout() {
     if (state.viewingId && state.workouts[state.viewingId]) return state.workouts[state.viewingId];
     let w = state.workouts[state.currentId];
-    if (!w || isFinished(w)) w = createDraft(todayISO(), "Back & Biceps");
+    if (!w || isFinished(w)) w = createDraft(todayISO());
     return w;
   }
 
@@ -1972,7 +2080,7 @@
       if (id === excludeId) return;
       const sess = state.workouts[id];
       if (!isFinished(sess)) return;
-      const ex = (sess.exercises || []).find(e => e.name === name && (
+      const ex = (sess.exercises || []).find(e => canonExName(e.name).toLowerCase() === canonExName(name).toLowerCase() && (
         (e.notes && e.notes.trim()) || e.sets.some(setHasWork)
       ));
       if (!ex) return;
@@ -2052,8 +2160,12 @@
       const current = parsed.currentId && state.workouts[parsed.currentId];
       if (current && !isFinished(current)) {
         state.currentId = current.workout_id;
-        if (!hasData(current)) current.date = todayISO();
-      } else createDraft(todayISO(), "Back & Biceps");
+        if (!hasData(current)) {
+          current.date = todayISO();
+          // v6: an untouched draft from the old flow (empty preset rows) starts clean
+          current.exercises = []; current.presetsUsed = []; current.session = "";
+        }
+      } else createDraft(todayISO());
       persist(true);
       return;
     }
@@ -2063,7 +2175,7 @@
     scanAndMergeStoredWorkouts();
     SEED_WORKOUTS.forEach(s => { if (!state.workouts[s.workout_id]) state.workouts[s.workout_id] = migrateWorkout(clone(s)); });
     const currentId = state.currentId && state.workouts[state.currentId] && !isFinished(state.workouts[state.currentId]) ? state.currentId : null;
-    if (!currentId) createDraft(todayISO(), "Back & Biceps");
+    if (!currentId) createDraft(todayISO());
     else if (!hasData(state.workouts[currentId])) state.workouts[currentId].date = todayISO();
     persist(true);
   }
@@ -2552,6 +2664,12 @@
     w.finished_at = new Date().toISOString();
     w.finished = true;
     if (w.date === "earlier" || !w.date) w.date = todayISO();
+    // v6: blocks that were added but never filled in are dropped; the title lists only areas actually trained
+    w.exercises = (w.exercises || []).filter(exerciseHasWork);
+    const used = [];
+    w.exercises.forEach(ex => { if (ex.preset && used.indexOf(ex.preset) < 0) used.push(ex.preset); });
+    if (used.length) w.presetsUsed = used;
+    w.session = "";
     w.session = sessionLabel(w);
     const chunk = csvChunkForWorkout(w, false);
     persist();
@@ -2562,7 +2680,8 @@
       appendLinkedCsv(chunk).then(ok => { result.appended = ok; });
     }
     // preview-5: no automatic gym-log.csv download on finish; the Google Sheet sync is the record.
-    createDraft(todayISO(), "Back & Biceps");
+    createDraft(todayISO());
+    state.view = "home";
     persist();
     render();
     return result;
@@ -2673,27 +2792,6 @@
     render();
   }
 
-  function renderChips() {
-    const sel = document.getElementById("groupChips");
-    if (!sel) return;
-    const current = currentWorkout();
-    const names = PRESETS.map(p => p.name).concat(GROUPS).filter(function (n, i, a) { return a.indexOf(n) === i; });
-    const val = current && current.session ? current.session : "Back & Biceps";
-    sel.innerHTML = "";
-    names.forEach(name => {
-      const opt = document.createElement("option");
-      opt.value = name;
-      opt.textContent = name;
-      if (name === val) opt.selected = true;
-      sel.appendChild(opt);
-    });
-    sel.value = val;
-    if (!sel.getAttribute("data-bound")) {
-      sel.addEventListener("change", function (ev) { switchSession(ev.target.value); });
-      sel.setAttribute("data-bound", "1");
-    }
-  }
-
   function renameInGroup(group, from, to) {
     const list = state.exercises[group] || [];
     const i = list.indexOf(from);
@@ -2707,22 +2805,16 @@
     }
   }
 
-  function addExercise(group) {
-    const name = prompt("Exercise name?");
-    if (!name || !name.trim()) return;
-    const trimmed = name.trim();
-    if (!state.exercises[group]) state.exercises[group] = [];
-    if (!state.exercises[group].includes(trimmed)) state.exercises[group].push(trimmed);
+  // v6: the workout is one running list of exercise blocks shared across areas.
+  function renderWorkoutList(container) {
     const sess = currentWorkout();
-    const p = presetOf(sess.session);
-    let insertAt = sess.exercises.length;
-    if (!(p && p.exercises)) {
-      const lastInGroup = [...sess.exercises].map((ex, i) => ({ ex, i })).filter(x => x.ex.group === group).pop();
-      insertAt = lastInGroup ? lastInGroup.i + 1 : sess.exercises.length;
-    }
-    sess.exercises.splice(insertAt, 0, { name: trimmed, group, notes: "", sets: defaultSetsFor(trimmed, group) });
-    persist();
-    render();
+    const viewing = isViewingFinished();
+    (sess.exercises || []).forEach((ex, i) => {
+      const card = renderExerciseCard(ex, i, true);
+      card.setAttribute("data-ex-key", String(ex.name || "").toLowerCase());
+      container.appendChild(card);
+    });
+    return viewing;
   }
 
   function renderLog() {
@@ -2733,6 +2825,8 @@
     const dateInput = document.getElementById("sessionDate");
     dateInput.type = "date";
     dateInput.readOnly = viewing;
+    const titleEl = document.getElementById("sessionTitle");
+    if (titleEl) titleEl.textContent = sessionLabel(sess);
     if (sess.date === "earlier") {
       dateInput.value = "";
       dateInput.title = "Earlier session (date unknown).";
@@ -2745,82 +2839,12 @@
       const when = sess.finished_at ? new Date(sess.finished_at).toLocaleString() : "completed";
       main.appendChild(el("div", { class: "banner", text: "Finished workout - " + formatDate(sess.date) + " - " + when }));
     }
-
-    const currentKeys = {};
-    templateExercises(sess.session).forEach(ex => { currentKeys[exerciseKey(ex)] = true; });
-    const doneItems = [];
-    const currentItems = [];
-    (sess.exercises || []).forEach((ex, i) => {
-      if (currentKeys[exerciseKey(ex)]) currentItems.push({ ex: ex, i: i });
-      else if (exerciseHasWork(ex)) doneItems.push({ ex: ex, i: i });
-    });
-
-    if (doneItems.length) {
-      main.appendChild(el("div", { class: "group-label", text: "Done this session" }));
-      doneItems.forEach(function (item, pos) {
-        main.appendChild(renderExerciseCard(item.ex, item.i, true));
-      });
+    if (!(sess.exercises || []).length) {
+      main.appendChild(el("div", { class: "empty", text: "No exercises yet. Pick an area on Home, then tap the exercises you want to do." }));
+      main.appendChild(el("button", { class: "btn wide", type: "button", text: "Go to Home", onclick: () => { state.view = "home"; render(); window.scrollTo(0, 0); } }));
+      return;
     }
-
-    const p = presetOf(sess.session);
-    const customOrder = !!(p && p.exercises);
-
-    if (customOrder) {
-      if (!currentItems.length) main.appendChild(el("div", { class: "empty", text: "No exercises yet." }));
-      currentItems.forEach(function (item, pos) {
-        main.appendChild(renderExerciseCard(item.ex, item.i, true));
-      });
-      if (!viewing) main.appendChild(addExerciseRow(groupsOf(sess.session)));
-    } else {
-      const byGroup = {};
-      groupsOf(sess.session).forEach(g => { byGroup[g] = []; });
-      currentItems.forEach(function (item) {
-        const g = item.ex.group;
-        if (!byGroup[g]) byGroup[g] = [];
-        byGroup[g].push(item);
-      });
-      const groupNames = groupsOf(sess.session);
-      Object.keys(byGroup).forEach(g => { if (groupNames.indexOf(g) < 0) groupNames.push(g); });
-      groupNames.forEach(group => {
-        if (groupNames.length > 1 || sess.session !== group || doneItems.length) {
-          main.appendChild(el("div", { class: "group-label", text: group }));
-        }
-        const items = byGroup[group] || [];
-        if (!items.length) main.appendChild(el("div", { class: "empty", text: "No exercises yet." }));
-        items.forEach(function (item, pos) {
-          main.appendChild(renderExerciseCard(item.ex, item.i, false));
-        });
-        if (!viewing) main.appendChild(addExerciseRow([group], groupNames.length > 1 ? group : ""));
-      });
-    }
-  }
-
-  function addExerciseRow(groups, labelGroup) {
-    const wrap = el("div", { class: "add-ex" });
-    if (groups.length === 1) {
-      wrap.appendChild(el("button", {
-        class: "btn wide",
-        type: "button",
-        text: "Add exercise" + (labelGroup ? " to " + labelGroup : ""),
-        onclick: () => addExercise(groups[0])
-      }));
-      return wrap;
-    }
-    const sel = el("select", { class: "group-pick", "aria-label": "Muscle group for new exercise" });
-    groups.forEach(g => {
-      const opt = document.createElement("option");
-      opt.value = g;
-      opt.textContent = g;
-      sel.appendChild(opt);
-    });
-    wrap.appendChild(sel);
-    wrap.appendChild(el("button", {
-      class: "btn wide",
-      type: "button",
-      text: "Add exercise",
-      onclick: () => addExercise(sel.value)
-    }));
-    return wrap;
+    renderWorkoutList(main);
   }
 
   function renderExerciseCard(ex, index, showGroup) {
@@ -2991,7 +3015,109 @@
     return "";
   }
 
-  function renderHistExercise(ex) {
+  // History compare (v6 preview): earlier sessions of the same exercise, newest first.
+  // Same exercise = same name after the picker's display aliases (PICKER_ALIASES).
+  function histKeyOf(name) { return canonExName(name).toLowerCase(); }
+
+  function histPrevSessions(ex, date) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date || "")) return [];
+    const key = histKeyOf(ex.name);
+    const dated = [], undated = [];
+    histWorkouts().forEach(w => {
+      const d = w.date || "";
+      const isDated = /^\d{4}-\d{2}-\d{2}$/.test(d);
+      if (isDated && d >= date) return; // only sessions before the card's date
+      (w.exercises || []).forEach(e => {
+        if (!e || histKeyOf(e.name) !== key || !exerciseHasWork(e)) return;
+        (isDated ? dated : undated).push({ date: isDated ? d : "", w: w, ex: e });
+      });
+    });
+    dated.sort((a, b) => (b.date.localeCompare(a.date)) || String(b.w.finished_at || "").localeCompare(String(a.w.finished_at || "")));
+    return dated.concat(undated);
+  }
+
+  function histColDateLabel(d) {
+    return /^\d{4}-\d{2}-\d{2}$/.test(d || "") ? formatDateShort(d) : "n/a";
+  }
+
+  // Compact "kg x reps" (drops the " kg"); cardio keeps its own note text.
+  function histCompactValue(ex, s) {
+    const v = histSetValue(ex, s);
+    if (!v) return "";
+    if (isCardioExercise(ex) && cardioNoteText(s)) return v;
+    return v.replace(/\s*kg\b/, "");
+  }
+
+  function histOrderedSets(ex) {
+    return (ex.sets || []).map((s, i) => ({ s: s, i: i }))
+      .sort((a, b) => ((isWarmup(b.s) ? 1 : 0) - (isWarmup(a.s) ? 1 : 0)) || (a.i - b.i))
+      .map(x => x.s)
+      .filter(s => {
+        const val = histSetValue(ex, s), label = histSetLabel(s.label);
+        if (!val && !label) return false;
+        if (!val && !setHasWork(s)) return false;
+        return true;
+      });
+  }
+
+  function renderHistCompare(ex, date, prev) {
+    const box = el("div", { class: "hist-ex hist-cmp-ex" });
+    box.appendChild(el("div", { class: "hist-ex-name", text: canonExName(ex.name) || "Exercise" }));
+    const cols = [{ date: date, ex: ex, current: true }].concat(prev.map(p => ({ date: p.date, ex: p.ex, current: false })));
+    const cardio = cols.some(c => isCardioExercise(c.ex) && (c.ex.sets || []).some(s => cardioNoteText(s)));
+    // Rows: warm-ups first, then sets in order; row labels shown once on the left.
+    const perCol = cols.map(c => histOrderedSets(c.ex));
+    let warm = 0, work = 0;
+    perCol.forEach(list => {
+      warm = Math.max(warm, list.filter(isWarmup).length);
+      work = Math.max(work, list.filter(s => !isWarmup(s)).length);
+    });
+    const rows = [];
+    for (let i = 0; i < warm; i++) rows.push({ warm: true, i: i });
+    for (let i = 0; i < work; i++) rows.push({ warm: false, i: i });
+    // Imported sessions that only have a note (e.g. "Imported from notes: up to 42.5kg") get a note row.
+    const colNotes = cols.map((c, ci) => perCol[ci].length ? "" : String(c.ex.notes || "").trim().replace(/^Imported from notes:\s*/i, ""));
+    const anyColNote = colNotes.some(Boolean);
+    const grid = el("div", { class: "hist-cmp" + (cardio ? " is-cardio" : "") });
+    grid.style.gridTemplateColumns = "max-content repeat(" + cols.length + ", " + (cardio ? "minmax(120px, max-content)" : "minmax(58px, max-content)") + ")";
+    grid.appendChild(el("div", { class: "hist-cmp-lbl hist-cmp-date" }));
+    cols.forEach(c => grid.appendChild(el("div", { class: "hist-cmp-date" + (c.current ? " is-current" : ""), text: histColDateLabel(c.date) })));
+    const cells = perCol.map(list => ({ warm: list.filter(isWarmup), work: list.filter(s => !isWarmup(s)) }));
+    rows.forEach(r => {
+      const sample = cells.map(c => (r.warm ? c.warm : c.work)[r.i]).find(Boolean);
+      let lbl = sample ? histSetLabel(sample.label) : "";
+      if (!r.warm && /^\d+$/.test(String(sample && sample.label || "").trim())) lbl = "Set " + String(sample.label).trim();
+      if (!lbl) lbl = r.warm ? "Warm-up" : "Set " + (r.i + 1);
+      if (r.warm && warm > 1) lbl = "Warm-up " + (r.i + 1);
+      grid.appendChild(el("div", { class: "hist-cmp-lbl", text: lbl }));
+      cells.forEach((c, ci) => {
+        const s = (r.warm ? c.warm : c.work)[r.i];
+        const v = s ? histCompactValue(cols[ci].ex, s) : "";
+        grid.appendChild(el("div", { class: "hist-cmp-val" + (cols[ci].current ? " is-current" : "") + (v ? "" : " is-blank"), text: v || (s ? "-" : "") }));
+      });
+    });
+    const notes = String(ex.notes || "").trim();
+    if (!rows.length || anyColNote) {
+      grid.appendChild(el("div", { class: "hist-cmp-lbl", text: rows.length ? "Note" : "" }));
+      cols.forEach((c, ci) => {
+        const t = rows.length ? colNotes[ci] : (String(c.ex.notes || "").trim().replace(/^Imported from notes:\s*/i, "") || "No sets recorded.");
+        grid.appendChild(el("div", { class: "hist-cmp-val hist-cmp-note" + (c.current ? " is-current" : ""), text: t }));
+      });
+    }
+    const scroll = el("div", { class: "hist-cmp-scroll" });
+    scroll.appendChild(grid);
+    box.appendChild(scroll);
+    if (rows.length && notes) box.appendChild(el("div", { class: "hist-ex-note", text: notes }));
+    return box;
+  }
+
+  function renderHistExercise(ex, date) {
+    if (date) {
+      const prev = histPrevSessions(ex, date);
+      if (prev.length) return renderHistCompare(ex, date, prev);
+      // No earlier history: current sets alone, still with the session date above them.
+      if (/^\d{4}-\d{2}-\d{2}$/.test(date)) return renderHistCompare(ex, date, []);
+    }
     const box = el("div", { class: "hist-ex" });
     box.appendChild(el("div", { class: "hist-ex-name", text: ex.name || "Exercise" }));
     const sets = el("div", { class: "hist-sets" });
@@ -3025,7 +3151,7 @@
     list.forEach(w => {
       const wo = el("div", { class: "hist-wo" });
       wo.appendChild(el("div", { class: "hist-wo-title", text: histTitle(w) }));
-      (w.exercises || []).filter(exerciseHasWork).forEach(ex => wo.appendChild(renderHistExercise(ex)));
+      (w.exercises || []).filter(exerciseHasWork).forEach(ex => wo.appendChild(renderHistExercise(ex, date)));
       card.appendChild(wo);
     });
     return card;
@@ -3156,13 +3282,16 @@
     const n = String(name || "").toLowerCase();
     const g = String(group || "");
     if (/kegel|pelvic/.test(n) || g === "Pelvic floor") return null;
-    if (/treadmill|rower|exercise bike|skipping|stair stepper/.test(n)) return null;
+    if (/treadmill|rower|rowing machine|exercise bike|skipping|stair stepper/.test(n)) return null;
+    const known = knownGroupOf(name);
+    if (known) return known;
     if (/tricep|pushdown|push down/.test(n)) return "Triceps";
     if (/leg curl/.test(n)) return "Legs";
     if (/bicep|curl|hammer|wrist twist/.test(n)) return "Biceps";
     if (/romanian|deadlift|squat|leg|lunge|glute|hip thrust|abduct|adduct|calf|good morning/.test(n)) return "Legs";
     if (/shoulder|arnold|shrug|y raise|side\/front|lateral raise|front raise|single arm cable pull/.test(n)) return "Shoulders";
     if (/bent-over fly|bent over fly|reverse fly|rear delt/.test(n)) return "Back";
+    if (/\blat\b/.test(n)) return "Back";
     if (/chest|fl(y|ies)|pec/.test(n)) return "Chest";
     if (/\blat\b|pulldown|pull down|row|pulley|pull-up|pull up|chin/.test(n)) return "Back";
     if (["Chest", "Back", "Legs", "Shoulders", "Biceps", "Triceps"].indexOf(g) >= 0) return g;
@@ -3249,10 +3378,176 @@
     return { mode: "suggest", tiles: best.c.tiles, line: "Suggested: " + best.c.label + " (" + why + ")" };
   }
 
+
+  // ---- v6: exercise picker -------------------------------------------------
+  // Old names that now share one tile (display/picker only; stored history is untouched).
+  const PICKER_ALIASES = {
+    "machine row": "Seated cable row",
+    "machine pulley": "Seated cable row",
+    "machine pulleys": "Seated cable row",
+    "seated pulleys": "Seated cable row",
+    "seated pulley": "Seated cable row",
+    // Biceps
+    "concentration curl": "Concentration bicep curl",
+    "rope hammer curls": "Rope bicep hammer curls",
+    "wrist twist/hammer": "Wrist twist + hammer curl",
+    "ez-bar curls": "EZ-bar curl",
+    // Legs
+    "hip abduction": "Abductors",
+    "hip adduction": "Adductors",
+    "leg ext": "Seated leg extension",
+    "leg extension": "Seated leg extension",
+    // Cardio
+    "elliptical": "Cross trainer",
+    "rower": "Rowing machine",
+    // Triceps
+    "cable crossover tricep extension": "Cross tricep rope pull",
+    "cable crossover triceps extension": "Cross tricep rope pull",
+    // Legs
+    "glute kickback machine": "Standing leg curl",
+    "standard leg curl": "Standing leg curl",
+    "leg curl": "Standing leg curl"
+  };
+
+  // v6: tiles shown after the usual list and after history tiles, just before "+ Other".
+  const PICKER_TAIL = {
+    Back: ["Straight-arm cable pulldown", "Chest-supported machine row", "Face pulls", "Assisted pull-ups"]
+  };
+  const PICKER_GROUP_OF = (() => {
+    const m = {};
+    Object.keys(DEFAULT_EXERCISES).forEach(g => DEFAULT_EXERCISES[g].forEach(n => { if (!m[n.toLowerCase()]) m[n.toLowerCase()] = g; }));
+    Object.keys(PICKER_TAIL).forEach(g => PICKER_TAIL[g].forEach(n => { if (!m[n.toLowerCase()]) m[n.toLowerCase()] = g; }));
+    return m;
+  })();
+  function canonExName(n) {
+    const t = String(n == null ? "" : n).trim();
+    return PICKER_ALIASES[t.toLowerCase()] || t;
+  }
+
+  function knownGroupOf(name) {
+    const key = canonExName(name).toLowerCase();
+    const order = ["Back", "Biceps", "Chest", "Triceps", "Shoulders", "Legs"];
+    for (let i = 0; i < order.length; i++) {
+      if ((state.exercises[order[i]] || []).some(n => canonExName(n).toLowerCase() === key)) return order[i];
+    }
+    const built = PICKER_GROUP_OF[key];
+    return built && order.indexOf(built) >= 0 ? built : null;
+  }
+
+  function exerciseGroupFor(name, group, preset) {
+    if (/kegel|pelvic/i.test(String(name || "")) || group === "Pelvic floor") return "Pelvic floor";
+    if (isCardioExercise(name, group)) return "Cardio";
+    const built = PICKER_GROUP_OF[canonExName(name).toLowerCase()];
+    if (built === "Core" || built === "Cardio") return built;
+    return suggestGroupOf(name, group, preset) || group || "";
+  }
+
+  function exerciseWasLogged(ex) {
+    return (ex.sets || []).some(s => (s.reps !== "" && s.reps != null) || (s.minutes !== "" && s.minutes != null) || hasCardioExtras(s));
+  }
+
+  // Tiles for one area: the app's own list first, then exercises Rudi logged in history
+  // (workouts pulled from the sheet included), most used first.
+  function exerciseOptionsFor(group) {
+    const out = [];
+    const seen = {};
+    function add(name) {
+      const nm = canonExName(name);
+      const key = nm.toLowerCase();
+      if (!nm || seen[key] || /not given/i.test(nm)) return;
+      seen[key] = true;
+      out.push(nm);
+    }
+    (state.exercises[group] || []).forEach(add);
+    const counts = {};
+    const display = {};
+    Object.keys(state.workouts).forEach(id => {
+      const w = state.workouts[id];
+      (w.exercises || []).forEach(ex => {
+        if (!ex || !ex.name || !exerciseWasLogged(ex)) return;
+        if (exerciseGroupFor(ex.name, ex.group, ex.preset) !== group) return;
+        const nm = canonExName(ex.name);
+        const key = nm.toLowerCase();
+        counts[key] = (counts[key] || 0) + 1;
+        if (!display[key]) display[key] = nm.charAt(0).toUpperCase() + nm.slice(1);
+      });
+    });
+    Object.keys(counts).sort((a, b) => counts[b] - counts[a] || a.localeCompare(b)).forEach(k => add(display[k]));
+    (PICKER_TAIL[group] || []).forEach(add);
+    return out;
+  }
+
+  function addExerciseToWorkout(name, group) {
+    const w = currentWorkout();
+    const key = canonExName(name).toLowerCase();
+    const existing = (w.exercises || []).findIndex(ex => canonExName(ex.name).toLowerCase() === key);
+    if (existing >= 0) {
+      const card = document.querySelector('#main [data-ex-key="' + String(w.exercises[existing].name).toLowerCase().replace(/"/g, '\\"') + '"]');
+      if (card && card.scrollIntoView) card.scrollIntoView({ block: "center", behavior: "smooth" });
+      return false;
+    }
+    const nm = canonExName(name);
+    w.exercises.push({ name: nm, group: group, notes: "", sets: defaultSetsFor(nm, group), preset: group });
+    if (!w.presetsUsed) w.presetsUsed = [];
+    if (w.presetsUsed.indexOf(group) < 0) w.presetsUsed.push(group);
+    w.session = sessionLabel(w);
+    persist();
+    render();
+    return true;
+  }
+
+  function addCustomExercise(group) {
+    const name = prompt("Exercise name?");
+    if (!name || !name.trim()) return;
+    const nm = canonExName(name);
+    if (!state.exercises[group]) state.exercises[group] = [];
+    if (!state.exercises[group].some(n => canonExName(n).toLowerCase() === nm.toLowerCase())) state.exercises[group].push(nm);
+    addExerciseToWorkout(nm, group);
+  }
+
+  function renderPicker() {
+    const main = document.getElementById("main");
+    main.innerHTML = "";
+    const group = state.pickerGroup || "Back";
+    const tile = HOME_TILES.find(t => t.session === group);
+    const label = tile ? tile.label : group;
+    const w = currentWorkout();
+    main.appendChild(el("div", { class: "home-title", text: label + ": tap an exercise to add it" }));
+    const inList = {};
+    (w.exercises || []).forEach(ex => { inList[canonExName(ex.name).toLowerCase()] = true; });
+    const grid = el("div", { class: "ex-grid" });
+    exerciseOptionsFor(group).forEach(name => {
+      const added = !!inList[name.toLowerCase()];
+      const btn = el("button", {
+        class: "ex-tile" + (added ? " is-added" : ""),
+        type: "button",
+        "aria-label": name + (added ? ", already added" : ""),
+        "data-exercise": name,
+        onclick: () => addExerciseToWorkout(name, group)
+      });
+      if (added) btn.appendChild(el("span", { class: "ex-tile-badge", text: "Added" }));
+      btn.appendChild(el("span", { class: "ex-tile-label", text: name }));
+      grid.appendChild(btn);
+    });
+    const plus = el("button", { class: "ex-tile add-new", type: "button", "aria-label": "Add another exercise", onclick: () => addCustomExercise(group) });
+    plus.appendChild(el("span", { class: "ex-tile-label", text: "+ Other" }));
+    grid.appendChild(plus);
+    main.appendChild(grid);
+    main.appendChild(el("div", { class: "group-label", text: "This workout" }));
+    if (!(w.exercises || []).length) {
+      main.appendChild(el("div", { class: "picker-empty", text: "Nothing added yet. Tap an exercise above and it appears here." }));
+    } else {
+      renderWorkoutList(main);
+    }
+  }
+
   function pickTile(session) {
     state.viewingId = null;
-    state.view = "log";
-    switchSession(session); // keeps any sets already logged ("Done this session")
+    state.view = "picker";
+    state.pickerGroup = session;
+    currentWorkout(); // makes sure a draft exists; exercises already added stay in it
+    persist();
+    render();
     window.scrollTo(0, 0);
   }
 
@@ -3264,12 +3559,13 @@
     try { suggestion = suggestToday(); } catch (err) { suggestion = null; }
     if (suggestion) main.appendChild(el("div", { class: "home-suggest", text: suggestion.line }));
     const cur = state.workouts[state.currentId];
-    if (cur && !isFinished(cur) && hasData(cur)) {
-      main.appendChild(el("div", { class: "home-current", text: "In progress: " + sessionLabel(cur) + ". Tap it to carry on, or pick another area; logged sets are kept." }));
+    const inProgress = !!(cur && !isFinished(cur) && (cur.exercises || []).length);
+    if (inProgress) {
+      main.appendChild(el("div", { class: "home-current", text: "In progress: " + sessionLabel(cur) + ". Pick any area to add more exercises; everything already added is kept." }));
     }
     const grid = el("div", { class: "tile-grid" });
     HOME_TILES.forEach(t => {
-      const active = cur && !isFinished(cur) && hasData(cur) && cur.session === t.session;
+      const active = inProgress && (cur.exercises || []).some(ex => ex.preset === t.session);
       const suggested = !!(suggestion && suggestion.tiles.indexOf(t.session) >= 0);
       const btn = el("button", {
         class: "tile" + (active ? " is-current" : "") + (suggested ? " is-suggested" : ""),
@@ -3291,7 +3587,8 @@
     Object.keys(map).forEach(id => {
       const b = document.getElementById(id);
       if (!b) return;
-      if (state.view === map[id]) b.setAttribute("aria-current", "page");
+      const view = state.view === "picker" ? "home" : state.view;
+      if (view === map[id]) b.setAttribute("aria-current", "page");
       else b.removeAttribute("aria-current");
     });
   }
@@ -3299,6 +3596,7 @@
   function render() {
     const isHistory = state.view === "history";
     const isHome = state.view === "home";
+    const isPicker = state.view === "picker";
     const viewing = isViewingFinished();
     updateTopNav();
     document.body.classList.toggle("no-bottom-bar", isHome || isHistory || viewing);
@@ -3307,18 +3605,16 @@
     document.getElementById("pageTitle").textContent = isHistory ? "History" : "Gym log";
     var headerEl = document.querySelector("header.app");
     if (headerEl) headerEl.classList.toggle("is-history", isHistory);
-    headerEl && headerEl.classList.toggle("hidden", isHome);
+    headerEl && headerEl.classList.toggle("hidden", isHome || isPicker);
     document.getElementById("logControls").classList.toggle("hidden", isHistory);
-    document.getElementById("dataNote").classList.toggle("hidden", isHistory || isHome);
+    document.getElementById("dataNote").classList.toggle("hidden", isHistory || isHome || isPicker);
     const finishBtn = document.getElementById("btnFinish");
     finishBtn.classList.toggle("hidden", isHistory || isHome || viewing);
     renderRecoverSlot();
     if (isHistory) renderHistory();
     else if (isHome) renderHome();
-    else {
-      renderChips();
-      renderLog();
-    }
+    else if (isPicker) renderPicker();
+    else renderLog();
     try { pfSyncAfterRender(); } catch (err) {}
   }
 
@@ -3327,11 +3623,7 @@
       state.exercises = clone(DEFAULT_EXERCISES);
     }
     var w = state.workouts && state.currentId ? state.workouts[state.currentId] : null;
-    if (!w || isFinished(w)) createDraft(todayISO(), "Back & Biceps");
-    if (!currentWorkout().exercises || !currentWorkout().exercises.length) {
-      currentWorkout().exercises = templateExercises("Back & Biceps");
-      currentWorkout().session = currentWorkout().session || "Back & Biceps";
-    }
+    if (!w || isFinished(w)) createDraft(todayISO());
     if (!hasData(currentWorkout()) && currentWorkout().date !== todayISO() && currentWorkout().date !== "earlier") {
       currentWorkout().date = todayISO();
     }
@@ -3392,14 +3684,14 @@
       try {
         state.exercises = clone(DEFAULT_EXERCISES);
         if (!state.workouts) state.workouts = {};
-        createDraft(todayISO(), "Back & Biceps");
+        createDraft(todayISO());
       } catch (err2) {}
     }
     try { ensureDefaultSession(); } catch (err) {}
     try { bindUi(); } catch (err) {}
     try { showStorageWarning(); } catch (err) {}
     try { render(); } catch (err) {
-      try { ensureDefaultSession(); renderChips(); renderLog(); } catch (err2) {}
+      try { ensureDefaultSession(); renderLog(); } catch (err2) {}
     }
     try { restoreCsvHandle(); } catch (err) {}
     try { updateSyncStatus(); } catch (err) {}

@@ -163,6 +163,12 @@
       gap: 8px;
     }
     .ex-title { flex: 1; min-width: 0; }
+    .ex-remove {
+      flex: 0 0 32px; width: 32px; height: 32px; margin: 2px -6px 0 0;
+      background: none; border: 0; border-radius: 8px;
+      color: var(--muted); font-size: 1.35rem; line-height: 1; cursor: pointer;
+    }
+    .ex-remove:active { color: var(--text); }
     .ex-name {
       width: 100%;
       background: transparent;
@@ -2847,6 +2853,27 @@
     renderWorkoutList(main);
   }
 
+  // v7: remove one exercise block from the current workout.
+  function exerciseBlockHasValues(ex) {
+    return (ex.sets || []).some(s => ["kg", "reps", "minutes"].concat(CARDIO_SET_KEYS).some(k => String(setField(s, k) == null ? "" : setField(s, k)).trim() !== ""));
+  }
+
+  function removeExerciseBlock(index) {
+    if (isViewingFinished()) return;
+    const w = currentWorkout();
+    const ex = (w.exercises || [])[index];
+    if (!ex) return;
+    if (exerciseBlockHasValues(ex) && !confirm("Remove " + (ex.name || "this exercise") + "? The sets you entered for it will be deleted.")) return;
+    w.exercises.splice(index, 1);
+    // Title lists the areas still in the workout (same rule as adding from the picker).
+    const used = [];
+    w.exercises.forEach(e => { const p = e.preset || e.group; if (p && used.indexOf(p) < 0) used.push(p); });
+    w.presetsUsed = used;
+    w.session = used.join(" + ");
+    persist();
+    render();
+  }
+
   function renderExerciseCard(ex, index, showGroup) {
     const lastMap = lastSetsMap(ex.name);
     const viewing = isViewingFinished();
@@ -2873,7 +2900,17 @@
     if (showGroup && ex.group) titleKids.push(el("div", { class: "ex-group", text: ex.group }));
     const title = el("div", { class: "ex-title" }, titleKids);
 
-    card.appendChild(el("div", { class: "ex-head" }, [title]));
+    const headKids = [title];
+    if (!viewing) {
+      headKids.push(el("button", {
+        class: "ex-remove", type: "button",
+        "aria-label": "Remove " + (ex.name || "exercise"),
+        title: "Remove exercise",
+        text: "\u00d7",
+        onclick: () => removeExerciseBlock(index)
+      }));
+    }
+    card.appendChild(el("div", { class: "ex-head" }, headKids));
 
 
     const pelvicGuide = renderPelvicGuide(ex);
@@ -3243,18 +3280,8 @@
     }
     if (histUi.sel) main.appendChild(renderHistDayCard(histUi.sel, logged[histUi.sel]));
 
-    const undated = histWorkouts().filter(w => !/^\d{4}-\d{2}-\d{2}$/.test(w.date || ""));
-    if (undated.length) {
-      const card = el("div", { class: "hist-card hist-undated" });
-      card.appendChild(el("div", { class: "hist-card-date", text: "Undated / earlier sessions" }));
-      undated.forEach(w => {
-        const wo = el("div", { class: "hist-wo" });
-        wo.appendChild(el("div", { class: "hist-wo-title", text: histTitle(w) }));
-        (w.exercises || []).forEach(ex => wo.appendChild(renderHistExercise(ex)));
-        card.appendChild(wo);
-      });
-      main.appendChild(card);
-    }
+    // v7: undated sessions get no card of their own; they appear only as the
+    // last "n/a" column on matching exercises in the dated History cards.
   }
 
   // preview-2: muscle tiles on Home. Each tile maps to an existing session name

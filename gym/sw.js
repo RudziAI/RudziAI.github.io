@@ -1,7 +1,7 @@
 // Gym log service worker: keeps the app shell on the phone so it opens with no signal.
 // Bump CACHE when index.html changes; the new copy is fetched in the background
 // and used from the next open.
-const CACHE = "rudi-gym-shell-pwa-4";
+const CACHE = "rudi-gym-shell-pwa-5";
 const SHELL = [
   "./",
   "./index.html",

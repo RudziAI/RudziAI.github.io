@@ -157,6 +157,34 @@
       padding: 14px;
       margin: 0 0 12px;
     }
+    /* v11: collapsed exercise bar (only the name shows). */
+    .card.is-collapsed { padding-top: 8px; padding-bottom: 8px; cursor: pointer; }
+    .card.is-collapsed > :not(.ex-head) { display: none; }
+    .card.is-collapsed .ex-head { align-items: center; }
+    .card.is-collapsed .ex-name { pointer-events: none; min-height: 32px; }
+    .card.is-collapsed .ex-group, .card.is-collapsed .ex-remove { display: none; }
+    /* v11: green tick box on collapsed (finished) exercise bars. */
+    .ex-tick {
+      flex: 0 0 22px; width: 22px; height: 22px; margin: 5px 0 0 4px;
+      border: 1.5px solid var(--line); border-radius: 6px;
+      display: none; align-items: center; justify-content: center;
+      background: rgba(126, 224, 168, 0.08);
+      transition: opacity 160ms ease;
+    }
+    .ex-tick svg { width: 14px; height: 14px; display: block; }
+    .ex-tick path { fill: none; stroke: var(--accent); stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 24; stroke-dashoffset: 24; }
+    .card.is-collapsed .ex-tick { display: flex; border-color: rgba(126, 224, 168, 0.55); }
+    .card.is-collapsed .ex-tick.is-ticked path { stroke-dashoffset: 0; }
+    .card.is-collapsed .ex-tick.tick-animate { animation: tick-pop 260ms ease-out both; }
+    .card.is-collapsed .ex-tick.tick-animate path { animation: tick-draw 320ms ease-out both; }
+    @keyframes tick-draw { from { stroke-dashoffset: 24; } to { stroke-dashoffset: 0; } }
+    @keyframes tick-pop { 0% { transform: scale(0.8); } 60% { transform: scale(1.08); } 100% { transform: scale(1); } }
+    .card.is-collapsing { overflow: hidden; }
+    .card.is-collapsing > :not(.ex-head) { display: block; }
+    .card.is-collapsing .row-actions { display: block; }
+    @media (prefers-reduced-motion: reduce) {
+      .card.is-collapsed .ex-tick.tick-animate, .card.is-collapsed .ex-tick.tick-animate path { animation: none; }
+    }
     .ex-head {
       display: flex;
       align-items: flex-start;
@@ -2846,6 +2874,10 @@
       card.setAttribute("data-ex-key", String(ex.name || "").toLowerCase());
       container.appendChild(card);
     });
+    if (!viewing) {
+      applyCollapse(true);
+      collapseSnap = null;
+    }
     return viewing;
   }
 
@@ -2900,6 +2932,126 @@
     render();
   }
 
+  // v11: collapse previously started exercises so only the one being worked on is expanded.
+  const exFocus = { workoutId: null, key: null };
+  function exKeyOf(ex) { return String((ex && ex.name) || "").toLowerCase(); }
+  function exerciseStarted(ex) {
+    return (ex.sets || []).some(s => ["kg", "reps", "minutes", "rir"].concat(CARDIO_SET_KEYS).some(k => String(setField(s, k) == null ? "" : setField(s, k)).trim() !== ""));
+  }
+  // v11: the green tick only shows once at least one set has a weight or reps logged.
+  function exerciseHasLoggedSet(ex) {
+    return (ex.sets || []).some(s => setField(s, "kg") !== "" || setField(s, "reps") !== "");
+  }
+  function setCurrentExercise(ex) {
+    exFocus.workoutId = currentWorkout().workout_id || null;
+    exFocus.key = exKeyOf(ex);
+  }
+  function currentExerciseKey() {
+    if (!exFocus.key || isViewingFinished()) return null;
+    const w = currentWorkout();
+    if ((w.workout_id || null) !== exFocus.workoutId) return null;
+    return (w.exercises || []).some(ex => exKeyOf(ex) === exFocus.key) ? exFocus.key : null;
+  }
+  // v11: remember which cards were collapsed (and their heights) before a re-render, so newly
+  // collapsed cards can animate from their expanded height.
+  let collapseSnap = null;
+  function snapshotCollapseState() {
+    const snap = {};
+    document.querySelectorAll('#main [data-ex-key]').forEach(card => {
+      snap[card.getAttribute("data-ex-key")] = { collapsed: card.classList.contains("is-collapsed"), height: card.getBoundingClientRect().height };
+    });
+    collapseSnap = snap;
+  }
+  function reducedMotion() {
+    try { return window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches; } catch (e) { return false; }
+  }
+  function setTick(card, animate) {
+    const tick = card.querySelector(".ex-tick");
+    if (!tick) return;
+    if (card.getAttribute("data-tick") !== "1") { clearTick(card); return; }
+    tick.classList.remove("tick-animate");
+    if (animate && !reducedMotion()) {
+      tick.classList.remove("is-ticked");
+      void tick.offsetWidth;
+      tick.classList.add("is-ticked", "tick-animate");
+    } else {
+      tick.classList.add("is-ticked");
+    }
+  }
+  function clearTick(card) {
+    const tick = card.querySelector(".ex-tick");
+    if (tick) tick.classList.remove("is-ticked", "tick-animate");
+  }
+  const COLLAPSE_MS = 340;
+  function animateCollapse(card, fromHeight) {
+    const toHeight = card.getBoundingClientRect().height;
+    if (reducedMotion() || !card.animate || !(fromHeight > toHeight + 2)) { setTick(card, true); return; }
+    const tick = card.querySelector(".ex-tick");
+    if (tick) tick.classList.remove("is-ticked", "tick-animate");
+    card.classList.add("is-collapsing");
+    const cs = getComputedStyle(card);
+    const anim = card.animate([
+      { height: fromHeight + "px", paddingTop: "14px", paddingBottom: "14px" },
+      { height: toHeight + "px", paddingTop: cs.paddingTop, paddingBottom: cs.paddingBottom }
+    ], { duration: COLLAPSE_MS, easing: "cubic-bezier(0.4, 0, 0.2, 1)" });
+    const fades = [];
+    card.querySelectorAll(":scope > :not(.ex-head)").forEach(elm => {
+      fades.push(elm.animate([{ opacity: 1 }, { opacity: 0 }], { duration: COLLAPSE_MS * 0.7, easing: "ease-out", fill: "forwards" }));
+    });
+    const done = () => {
+      card.classList.remove("is-collapsing");
+      fades.forEach(a => { try { a.cancel(); } catch (e) {} });
+      if (card.classList.contains("is-collapsed")) setTick(card, true);
+    };
+    anim.onfinish = done;
+    anim.oncancel = () => { card.classList.remove("is-collapsing"); fades.forEach(a => { try { a.cancel(); } catch (e) {} }); };
+  }
+  function animateExpand(card, fromHeight) {
+    const toHeight = card.getBoundingClientRect().height;
+    if (reducedMotion() || !card.animate || !(toHeight > fromHeight + 2)) return;
+    card.style.overflow = "hidden";
+    const anim = card.animate([{ height: fromHeight + "px" }, { height: toHeight + "px" }], { duration: 260, easing: "cubic-bezier(0.4, 0, 0.2, 1)" });
+    const fades = [];
+    card.querySelectorAll(":scope > :not(.ex-head)").forEach(elm => {
+      fades.push(elm.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 260, easing: "ease-out" }));
+    });
+    const done = () => { card.style.overflow = ""; };
+    anim.onfinish = done;
+    anim.oncancel = done;
+  }
+
+  function applyCollapse(animate) {
+    const cur = currentExerciseKey();
+    const w = currentWorkout();
+    const snap = collapseSnap;
+    document.querySelectorAll('#main [data-ex-key]').forEach(card => {
+      const key = card.getAttribute("data-ex-key");
+      const ex = (w.exercises || []).find(e => exKeyOf(e) === key);
+      // Every exercise except the current one collapses, logged or not.
+      const collapse = !!cur && key !== cur && !!ex;
+      card.setAttribute("data-tick", ex && exerciseHasLoggedSet(ex) ? "1" : "0");
+      const was = snap && Object.prototype.hasOwnProperty.call(snap, key) ? snap[key] : null;
+      const wasCollapsed = !!(was && was.collapsed);
+      card.classList.toggle("is-collapsed", collapse);
+      if (collapse) {
+        card.setAttribute("aria-expanded", "false");
+        card.querySelectorAll("input").forEach(i => { i.tabIndex = -1; });
+      } else {
+        card.removeAttribute("aria-expanded");
+        card.querySelectorAll("input").forEach(i => { i.removeAttribute("tabindex"); });
+      }
+      if (collapse && !wasCollapsed) {
+        if (animate !== false && was) animateCollapse(card, was.height);
+        else setTick(card, false);
+      } else if (collapse) {
+        setTick(card, false);
+      } else {
+        clearTick(card);
+        if (animate !== false && wasCollapsed) animateExpand(card, was.height);
+      }
+    });
+  }
+
   function renderExerciseCard(ex, index, showGroup) {
     const lastMap = lastSetsMap(ex.name);
     const viewing = isViewingFinished();
@@ -2936,6 +3088,11 @@
         onclick: () => removeExerciseBlock(index)
       }));
     }
+    if (!viewing) {
+      const tick = el("span", { class: "ex-tick", "aria-hidden": "true" });
+      tick.innerHTML = '<svg viewBox="0 0 24 24" focusable="false"><path d="M5 12.5 L10 17.5 L19 7"></path></svg>';
+      headKids.push(tick);
+    }
     card.appendChild(el("div", { class: "ex-head" }, headKids));
 
 
@@ -2959,6 +3116,25 @@
           }
         })
       ]));
+    }
+    if (!viewing) {
+      // Working in an expanded exercise makes it the current one (no re-render, so typing is not interrupted).
+      card.addEventListener("focusin", () => {
+        if (card.classList.contains("is-collapsed")) return;
+        setCurrentExercise(ex);
+        snapshotCollapseState();
+        applyCollapse(true);
+        collapseSnap = null;
+      });
+      // Tapping a collapsed bar expands it and makes it the current exercise.
+      card.addEventListener("click", ev => {
+        if (!card.classList.contains("is-collapsed")) return;
+        if (ev.target.closest && ev.target.closest(".ex-remove")) return;
+        setCurrentExercise(ex);
+        render();
+        const again = document.querySelector('#main [data-ex-key="' + exKeyOf(ex).replace(/"/g, '\\"') + '"]');
+        if (again && again.scrollIntoView) again.scrollIntoView({ block: "nearest", behavior: "smooth" });
+      });
     }
     return card;
   }
@@ -3535,11 +3711,12 @@
     return out;
   }
 
-  function addExerciseToWorkout(name, group) {
+  function addExerciseToWorkout(name, group, scrollToAdded) {
     const w = currentWorkout();
     const key = canonExName(name).toLowerCase();
     const existing = (w.exercises || []).findIndex(ex => canonExName(ex.name).toLowerCase() === key);
     if (existing >= 0) {
+      if (scrollToAdded) { setCurrentExercise(w.exercises[existing]); render(); }
       const card = document.querySelector('#main [data-ex-key="' + String(w.exercises[existing].name).toLowerCase().replace(/"/g, '\\"') + '"]');
       if (card && card.scrollIntoView) card.scrollIntoView({ block: "center", behavior: "smooth" });
       return false;
@@ -3549,8 +3726,14 @@
     if (!w.presetsUsed) w.presetsUsed = [];
     if (w.presetsUsed.indexOf(group) < 0) w.presetsUsed.push(group);
     w.session = sessionLabel(w);
+    if (scrollToAdded) setCurrentExercise({ name: nm });
     persist();
     render();
+    if (scrollToAdded) {
+      // v11: first tap on a picker tile adds the exercise and scrolls to it, like the second tap.
+      const card = document.querySelector('#main [data-ex-key="' + String(nm).toLowerCase().replace(/"/g, '\\"') + '"]');
+      if (card && card.scrollIntoView) card.scrollIntoView({ block: "center", behavior: "smooth" });
+    }
     return true;
   }
 
@@ -3615,7 +3798,7 @@
         type: "button",
         "aria-label": name + (added ? ", already added" : ""),
         "data-exercise": name,
-        onclick: () => addExerciseToWorkout(name, group)
+        onclick: () => addExerciseToWorkout(name, group, true)
       });
       const img = EX_TILE_IMAGES[canonExName(name).toLowerCase()];
       if (img) {
@@ -3691,6 +3874,7 @@
   }
 
   function render() {
+    snapshotCollapseState();
     const isHistory = state.view === "history";
     const isHome = state.view === "home";
     const isPicker = state.view === "picker";

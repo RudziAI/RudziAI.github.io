@@ -931,6 +931,54 @@
     }
     .ex-tile.add-new .ex-tile-label { color: var(--muted); text-shadow: none; }
     .picker-empty { color: var(--muted); font-size: 0.85rem; margin: 6px 0 12px; }
+    /* v12: Gym opening hours tab */
+    .hours-head { padding: 4px 2px 12px; }
+    .hours-gym { font-size: 1.2rem; font-weight: 750; line-height: 1.2; }
+    .hours-branch { color: var(--muted); font-size: 0.85rem; margin-top: 3px; }
+    .hours-today {
+      background: linear-gradient(180deg, rgba(126, 224, 168, 0.16), rgba(126, 224, 168, 0.06));
+      border: 1.5px solid var(--accent);
+      border-radius: var(--radius);
+      box-shadow: 0 0 0 3px rgba(126, 224, 168, 0.10), 0 0 18px rgba(126, 224, 168, 0.18);
+      padding: 12px 14px 13px; margin: 0 0 14px;
+    }
+    .hours-today-top { display: flex; align-items: center; gap: 8px; }
+    .hours-pill {
+      display: inline-block; background: var(--accent); color: #0b1a12;
+      font-size: 0.68rem; font-weight: 800; letter-spacing: .08em;
+      padding: 3px 8px; border-radius: 999px; line-height: 1.2;
+    }
+    .hours-today-date { color: var(--text); font-size: 0.9rem; font-weight: 650; }
+    .hours-today-time { font-size: 1.9rem; font-weight: 800; letter-spacing: -0.01em; margin-top: 6px; line-height: 1.1; }
+    .hours-today-time.is-unconfirmed { font-size: 1.25rem; color: #f2c46d; }
+    .hours-today-note { color: var(--muted); font-size: 0.8rem; margin-top: 5px; }
+    .hours-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+    .hours-row {
+      display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 10px;
+      background: var(--card); border: 1px solid var(--line); border-radius: 12px;
+      padding: 10px 12px; min-height: 52px;
+    }
+    .hours-day { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+    .hours-day-line { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .hours-dow { font-weight: 700; font-size: 0.95rem; }
+    .hours-date { color: var(--muted); font-size: 0.85rem; }
+    .hours-hol { color: #f2c46d; font-size: 0.74rem; font-weight: 700; letter-spacing: .03em; text-transform: uppercase; }
+    .hours-time { font-weight: 700; font-size: 0.98rem; white-space: nowrap; text-align: right; }
+    .hours-time.is-closed { color: var(--danger); }
+    .hours-time.is-unconfirmed { color: #f2c46d; font-size: 0.84rem; font-weight: 650; white-space: normal; max-width: 120px; }
+    .hours-row.is-today {
+      background: linear-gradient(180deg, rgba(126, 224, 168, 0.18), rgba(126, 224, 168, 0.07));
+      border: 1.5px solid var(--accent);
+      box-shadow: 0 0 0 3px rgba(126, 224, 168, 0.10);
+    }
+    .hours-row.is-today .hours-dow, .hours-row.is-today .hours-date { color: var(--text); }
+    .hours-row.is-today .hours-time { color: var(--accent); font-size: 1.05rem; }
+    .hours-row.is-today .hours-time.is-unconfirmed { color: #f2c46d; font-size: 0.86rem; }
+    .hours-row.is-past { opacity: 0.55; }
+    .hours-source { color: var(--hint); font-size: 0.74rem; line-height: 1.45; margin: 14px 2px 8px; }
+    .hours-source a { color: var(--muted); }
+    /* v12: four nav buttons. Size each to its label so "Current workout" is not cut off. */
+    nav.topnav .btn { flex: 1 1 auto; padding: 0 4px; }
   </style>
 </head>
 <body>
@@ -938,6 +986,7 @@
     <button class="btn" type="button" id="navHistory">History</button>
     <button class="btn" type="button" id="navHome">Home</button>
     <button class="btn" type="button" id="navCurrent">Current workout</button>
+    <button class="btn" type="button" id="navHours">Hours</button>
   </nav>
   <header class="app">
     <h1 id="pageTitle">Gym log</h1>
@@ -3831,6 +3880,121 @@
     window.scrollTo(0, 0);
   }
 
+  // v12: Village Gym Newcastle opening hours, Sat 19 Dec 2026 - Sat 2 Jan 2027.
+  // Regular hours from https://www.villagegym.co.uk/locations/newcastle/ (checked 19 Dec 2026):
+  // gym Mon-Fri 5am-11pm, weekends 6am-10pm. The page says bank holidays may have restricted hours.
+  // status: "regular" = normal hours for that weekday; "unconfirmed" = festive/bank holiday,
+  // 2026 festive hours not published by the club when checked. Never fill these with guesses.
+  const GYM_HOURS = {
+    gym: "Village Gym Newcastle",
+    branch: "Village Health & Wellness Club · Cobalt, 10 The Silverlink North, NE27 0BY",
+    checked: "19 Dec 2026",
+    sourceUrl: "https://www.villagegym.co.uk/locations/newcastle/",
+    days: [
+      { date: "2026-12-19", hours: "6am – 10pm", status: "regular" },
+      { date: "2026-12-20", hours: "6am – 10pm", status: "regular" },
+      { date: "2026-12-21", hours: "5am – 11pm", status: "regular" },
+      { date: "2026-12-22", hours: "5am – 11pm", status: "regular" },
+      { date: "2026-12-23", hours: "5am – 11pm", status: "regular" },
+      { date: "2026-12-24", hours: "", status: "unconfirmed", holiday: "Christmas Eve" },
+      { date: "2026-12-25", hours: "", status: "unconfirmed", holiday: "Christmas Day" },
+      { date: "2026-12-26", hours: "", status: "unconfirmed", holiday: "Boxing Day" },
+      { date: "2026-12-27", hours: "6am – 10pm", status: "regular" },
+      { date: "2026-12-28", hours: "", status: "unconfirmed", holiday: "Bank holiday" },
+      { date: "2026-12-29", hours: "5am – 11pm", status: "regular" },
+      { date: "2026-12-30", hours: "5am – 11pm", status: "regular" },
+      { date: "2026-12-31", hours: "", status: "unconfirmed", holiday: "New Year's Eve" },
+      { date: "2027-01-01", hours: "", status: "unconfirmed", holiday: "New Year's Day" },
+      { date: "2027-01-02", hours: "6am – 10pm", status: "regular" }
+    ]
+  };
+  const HOURS_DOW = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+  const HOURS_DOW_LONG = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+  const HOURS_MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  function hoursDate(iso) { const p = iso.split("-").map(Number); return new Date(p[0], p[1] - 1, p[2]); }
+  function hoursShortDate(iso) { const d = hoursDate(iso); return d.getDate() + " " + HOURS_MON[d.getMonth()]; }
+  function hoursLabel(day) {
+    if (!day) return "";
+    if (day.status === "closed") return "Closed";
+    if (day.status === "unconfirmed") return "Not confirmed";
+    return day.hours;
+  }
+  function hoursStatusClass(day) {
+    if (!day) return "";
+    if (day.status === "closed") return " is-closed";
+    if (day.status === "unconfirmed") return " is-unconfirmed";
+    return "";
+  }
+  // Regular hours for a date outside the listed range (Mon-Fri 5am-11pm, Sat/Sun 6am-10pm).
+  function regularHoursFor(iso) { const w = hoursDate(iso).getDay(); return (w === 0 || w === 6) ? "6am – 10pm" : "5am – 11pm"; }
+
+  function renderHours() {
+    const main = document.getElementById("main");
+    main.innerHTML = "";
+    const today = todayISO();
+    const wrap = el("div", { class: "hours" });
+    const head = el("div", { class: "hours-head" });
+    head.appendChild(el("div", { class: "hours-gym", text: GYM_HOURS.gym }));
+    head.appendChild(el("div", { class: "hours-branch", text: GYM_HOURS.branch }));
+    wrap.appendChild(head);
+
+    const days = GYM_HOURS.days;
+    const listed = days.find(d => d.date === today) || null;
+    const first = days[0].date, last = days[days.length - 1].date;
+    const card = el("div", { class: "hours-today", id: "hoursToday" });
+    const top = el("div", { class: "hours-today-top" });
+    top.appendChild(el("span", { class: "hours-pill", text: "TODAY" }));
+    const td = hoursDate(today);
+    top.appendChild(el("span", { class: "hours-today-date", text: HOURS_DOW_LONG[td.getDay()] + " " + hoursShortDate(today) + (listed && listed.holiday ? " · " + listed.holiday : "") }));
+    card.appendChild(top);
+    let todayText, todayNote = "";
+    if (listed) {
+      todayText = hoursLabel(listed);
+      if (listed.status === "unconfirmed") todayNote = "Festive hours not published by the club yet. Check with the gym before you go.";
+    } else if (today > last || today < first) {
+      todayText = regularHoursFor(today);
+      todayNote = "Regular hours for this day of the week. Bank holidays may be restricted.";
+    }
+    const timeEl = el("div", { class: "hours-today-time" + hoursStatusClass(listed), text: todayText });
+    card.appendChild(timeEl);
+    if (todayNote) card.appendChild(el("div", { class: "hours-today-note", text: todayNote }));
+    wrap.appendChild(card);
+
+    const list = el("ul", { class: "hours-list", "aria-label": "Opening hours, 19 December 2026 to 2 January 2027" });
+    days.forEach(d => {
+      const dt = hoursDate(d.date);
+      const isToday = d.date === today;
+      const li = el("li", {
+        class: "hours-row" + (isToday ? " is-today" : "") + (d.date < today ? " is-past" : ""),
+        "data-date": d.date
+      });
+      if (isToday) li.setAttribute("aria-current", "date");
+      const left = el("div", { class: "hours-day" });
+      const line = el("div", { class: "hours-day-line" });
+      line.appendChild(el("span", { class: "hours-dow", text: HOURS_DOW[dt.getDay()] }));
+      line.appendChild(el("span", { class: "hours-date", text: hoursShortDate(d.date) }));
+      if (isToday) line.appendChild(el("span", { class: "hours-pill", text: "TODAY" }));
+      left.appendChild(line);
+      if (d.holiday) left.appendChild(el("span", { class: "hours-hol", text: d.holiday }));
+      li.appendChild(left);
+      li.appendChild(el("div", { class: "hours-time" + hoursStatusClass(d), text: hoursLabel(d) }));
+      list.appendChild(li);
+    });
+    wrap.appendChild(list);
+
+    const src = el("p", { class: "hours-source" });
+    src.appendChild(document.createTextNode("Regular hours from the "));
+    src.appendChild(el("a", { href: GYM_HOURS.sourceUrl, target: "_blank", rel: "noopener", text: "Village Gym Newcastle page" }));
+    src.appendChild(document.createTextNode(", checked " + GYM_HOURS.checked + ". Festive and bank holiday hours for 2026/27 were not published there when checked, so those days say \"Not confirmed\"."));
+    wrap.appendChild(src);
+    main.appendChild(wrap);
+    const row = list.querySelector(".hours-row.is-today");
+    if (row && row.scrollIntoView) {
+      const r = row.getBoundingClientRect();
+      if (r.bottom > window.innerHeight - 8) row.scrollIntoView({ block: "center" });
+    }
+  }
+
   function renderHome() {
     const main = document.getElementById("main");
     main.innerHTML = "";
@@ -3863,7 +4027,7 @@
   }
 
   function updateTopNav() {
-    const map = { navHistory: "history", navHome: "home", navCurrent: "log" };
+    const map = { navHistory: "history", navHome: "home", navCurrent: "log", navHours: "hours" };
     Object.keys(map).forEach(id => {
       const b = document.getElementById(id);
       if (!b) return;
@@ -3878,23 +4042,25 @@
     const isHistory = state.view === "history";
     const isHome = state.view === "home";
     const isPicker = state.view === "picker";
+    const isHours = state.view === "hours";
     const viewing = isViewingFinished();
     updateTopNav();
-    document.body.classList.toggle("no-bottom-bar", isHome || isHistory || viewing);
+    document.body.classList.toggle("no-bottom-bar", isHome || isHistory || isHours || viewing);
     const footerBar = document.getElementById("footerBar");
-    if (footerBar) footerBar.classList.toggle("hidden", isHistory || isHome || viewing);
+    if (footerBar) footerBar.classList.toggle("hidden", isHistory || isHome || isHours || viewing);
     document.getElementById("pageTitle").textContent = isHistory ? "History" : "Gym log";
     var headerEl = document.querySelector("header.app");
     if (headerEl) headerEl.classList.toggle("is-history", isHistory);
-    headerEl && headerEl.classList.toggle("hidden", isHome || isPicker);
+    headerEl && headerEl.classList.toggle("hidden", isHome || isPicker || isHours);
     document.getElementById("logControls").classList.toggle("hidden", isHistory);
-    document.getElementById("dataNote").classList.toggle("hidden", isHistory || isHome || isPicker);
+    document.getElementById("dataNote").classList.toggle("hidden", isHistory || isHome || isPicker || isHours);
     const finishBtn = document.getElementById("btnFinish");
-    finishBtn.classList.toggle("hidden", isHistory || isHome || viewing);
+    finishBtn.classList.toggle("hidden", isHistory || isHome || isHours || viewing);
     renderRecoverSlot();
     if (isHistory) renderHistory();
     else if (isHome) renderHome();
     else if (isPicker) renderPicker();
+    else if (isHours) renderHours();
     else renderLog();
     try { pfSyncAfterRender(); } catch (err) {}
   }
@@ -3936,6 +4102,8 @@
     if (navHistory) navHistory.addEventListener("click", () => { if (state.view !== "history") histUi.fresh = true; state.view = "history"; render(); window.scrollTo(0, 0); });
     var navHome = document.getElementById("navHome");
     if (navHome) navHome.addEventListener("click", () => { state.view = "home"; state.viewingId = null; render(); window.scrollTo(0, 0); });
+    var navHours = document.getElementById("navHours");
+    if (navHours) navHours.addEventListener("click", () => { state.view = "hours"; render(); window.scrollTo(0, 0); });
     var navCurrent = document.getElementById("navCurrent");
     if (navCurrent) navCurrent.addEventListener("click", () => { state.view = "log"; state.viewingId = null; render(); window.scrollTo(0, 0); });
     var finishBtn = document.getElementById("btnFinish");

@@ -965,6 +965,7 @@
     .hours-hol { color: #f2c46d; font-size: 0.74rem; font-weight: 700; letter-spacing: .03em; text-transform: uppercase; }
     .hours-time { font-weight: 700; font-size: 0.98rem; white-space: nowrap; text-align: right; }
     .hours-time.is-closed { color: var(--danger); }
+    .hours-time.is-festive { color: #f2c46d; }
     .hours-time.is-unconfirmed { color: #f2c46d; font-size: 0.84rem; font-weight: 650; white-space: normal; max-width: 120px; }
     .hours-row.is-today {
       background: linear-gradient(180deg, rgba(126, 224, 168, 0.18), rgba(126, 224, 168, 0.07));
@@ -3882,8 +3883,10 @@
   // v12: Village Gym Newcastle opening hours, Sat 19 Dec 2026 - Sat 2 Jan 2027.
   // Regular hours from https://www.villagegym.co.uk/locations/newcastle/ (checked 19 Dec 2026):
   // gym Mon-Fri 5am-11pm, weekends 6am-10pm. The page says bank holidays may have restricted hours.
-  // status: "regular" = normal hours for that weekday; "unconfirmed" = festive/bank holiday,
-  // 2026 festive hours not published by the club when checked. Never fill these with guesses.
+  // v14: festive and bank holiday gym hours from the Village Health + Wellness club poster
+  // "Christmas & New Year Opening Hours" (GYM column), provided by Rudi on 21 Dec 2026.
+  // status: "regular" = normal hours for that weekday; "festive" = special hours from the poster;
+  // "unconfirmed" = not known; "closed" = closed.
   const GYM_HOURS = {
     gym: "Village Gym Newcastle",
     branch: "Village Health & Wellness Club · Cobalt, 10 The Silverlink North, NE27 0BY",
@@ -3895,15 +3898,15 @@
       { date: "2026-12-21", hours: "5am – 11pm", status: "regular" },
       { date: "2026-12-22", hours: "5am – 11pm", status: "regular" },
       { date: "2026-12-23", hours: "5am – 11pm", status: "regular" },
-      { date: "2026-12-24", hours: "", status: "unconfirmed", holiday: "Christmas Eve" },
-      { date: "2026-12-25", hours: "", status: "unconfirmed", holiday: "Christmas Day" },
-      { date: "2026-12-26", hours: "", status: "unconfirmed", holiday: "Boxing Day" },
+      { date: "2026-12-24", hours: "7am – 6pm", status: "festive", holiday: "Christmas Eve" },
+      { date: "2026-12-25", hours: "8am – 12pm", status: "festive", holiday: "Christmas Day" },
+      { date: "2026-12-26", hours: "9am – 5pm", status: "festive", holiday: "Boxing Day" },
       { date: "2026-12-27", hours: "6am – 10pm", status: "regular" },
-      { date: "2026-12-28", hours: "", status: "unconfirmed", holiday: "Bank holiday" },
+      { date: "2026-12-28", hours: "8am – 9pm", status: "festive", holiday: "Bank holiday" },
       { date: "2026-12-29", hours: "5am – 11pm", status: "regular" },
       { date: "2026-12-30", hours: "5am – 11pm", status: "regular" },
-      { date: "2026-12-31", hours: "", status: "unconfirmed", holiday: "New Year's Eve" },
-      { date: "2027-01-01", hours: "", status: "unconfirmed", holiday: "New Year's Day" },
+      { date: "2026-12-31", hours: "7am – 6pm", status: "festive", holiday: "New Year's Eve" },
+      { date: "2027-01-01", hours: "8am – 9pm", status: "festive", holiday: "New Year's Day" },
       { date: "2027-01-02", hours: "6am – 10pm", status: "regular" }
     ]
   };
@@ -3920,6 +3923,7 @@
   }
   function hoursStatusClass(day) {
     if (!day) return "";
+    if (day.status === "festive") return " is-festive";
     if (day.status === "closed") return " is-closed";
     if (day.status === "unconfirmed") return " is-unconfirmed";
     return "";
@@ -3950,6 +3954,7 @@
     if (listed) {
       todayText = hoursLabel(listed);
       if (listed.status === "unconfirmed") todayNote = "Festive hours not published by the club yet. Check with the gym before you go.";
+      if (listed.status === "festive") todayNote = (listed.holiday === "Bank holiday" ? "Bank holiday hours" : "Festive hours" + (listed.holiday ? " for " + listed.holiday : "")) + ", from the club poster.";
     } else if (today > last || today < first) {
       todayText = regularHoursFor(today);
       todayNote = "Regular hours for this day of the week. Bank holidays may be restricted.";
@@ -3984,7 +3989,7 @@
     const src = el("p", { class: "hours-source" });
     src.appendChild(document.createTextNode("Regular hours from the "));
     src.appendChild(el("a", { href: GYM_HOURS.sourceUrl, target: "_blank", rel: "noopener", text: "Village Gym Newcastle page" }));
-    src.appendChild(document.createTextNode(", checked " + GYM_HOURS.checked + ". Festive and bank holiday hours for 2026/27 were not published there when checked, so those days say \"Not confirmed\"."));
+    src.appendChild(document.createTextNode(", checked " + GYM_HOURS.checked + ". Festive and bank holiday hours from the Village Health + Wellness club poster (updated 21 Dec 2026)."));
     wrap.appendChild(src);
     main.appendChild(wrap);
     const row = list.querySelector(".hours-row.is-today");
